@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deadline Desk — an open agentic website</title>
+<meta name="description" content="A competition deadline tracker run by a portable agent network in your browser.">
+<link rel="agent-manifest" href="./agent-manifest.json">
+<style>
+:root{--paper:#f7f3ea;--ink:#191713;--muted:#6b6455;--line:#ddd3bf;--accent:#b3352b;--card:#fffdf7;--ok:#276749}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 Georgia,'Times New Roman',serif}
+header{border-bottom:3px double var(--ink);padding:28px 20px 18px;max-width:1080px;margin:auto}
+.kicker{font:700 12px/1.4 system-ui;letter-spacing:.18em;text-transform:uppercase;color:var(--accent)}
+h1{font-size:clamp(38px,7vw,72px);line-height:1.02;margin:8px 0}h2{font-size:24px;margin:0 0 10px}
+.sub{color:var(--muted);max-width:720px}.wrap{max-width:1080px;margin:auto;padding:20px;display:grid;grid-template-columns:1.5fr 1fr;gap:20px}
+@media(max-width:820px){.wrap{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:18px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}.soon{color:var(--accent);font-weight:700}
+button{font:600 14px system-ui;padding:10px 14px;border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:4px;cursor:pointer;min-height:42px}
+button.ghost{background:transparent;color:var(--ink)}button:hover{opacity:.85}button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+input,select{font:15px system-ui;padding:10px;border:1px solid var(--line);border-radius:4px;background:#fff;width:100%}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}.row button{flex:0 0 auto}
+#log{display:flex;flex-direction:column;gap:10px;max-height:420px;overflow:auto;margin-bottom:12px}
+.msg{padding:10px 12px;border-radius:6px;white-space:pre-wrap}.me{background:#ece4d2;align-self:flex-end;max-width:90%}
+.agent{background:#fff;border:1px solid var(--line);align-self:flex-start;max-width:95%}
+.trace{font:12px ui-monospace,monospace;color:var(--muted)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.chip{background:transparent;color:var(--ink);border-color:var(--line);font-weight:500}
+ul{margin:6px 0;padding-left:20px}small{color:var(--muted)}a{color:var(--accent)}
+.agentcard{border-top:1px solid var(--line);padding:8px 0}.agentcard b{font-family:system-ui}
+footer{max-width:1080px;margin:auto;padding:10px 20px 36px;color:var(--muted);font-size:14px}
+dialog{border:1px solid var(--ink);border-radius:8px;max-width:420px;width:92%}
+</style></head><body>
+<header><div class="kicker">Open agentic website · runs in your browser</div>
+<h1>Deadline Desk</h1>
+<p class="sub">A competition tracker operated by a portable agent network. The network is published as public JSON
+(<a href="./agent-manifest.json">agent-manifest.json</a> · <a href="./deadline_desk.network.json">deadline_desk.network.json</a>),
+executed by the browser <a href="./runtime.js">runtime</a>, and grounded in the data on this page — no server, no key required.</p>
+<p class="trace" id="boot">Loading agent network…</p></header>
+
+<main class="wrap">
+<section class="card" aria-label="Ask the agent network">
+<h2>Ask the front agent</h2>
+<div id="log" aria-live="polite"></div>
+<div class="chips">
+<button class="chip" data-q="What is due soonest?">What is due soonest?</button>
+<button class="chip" data-q="Which competitions pay cash and what are the fees?">Cash &amp; fees</button>
+<button class="chip" data-q="Build a submission checklist for Open Agentic Web Challenge">Checklist: Open Agentic Web</button>
+<button class="chip" data-q="Add to my plan: record the 2 minute demo video">Add a plan item</button>
+</div>
+<form id="ask" class="row"><input id="q" placeholder="Ask about deadlines, prizes, eligibility, checklists…" aria-label="Your question"><button>Ask</button></form>
+<details style="margin-top:14px"><summary><b>AI model settings (optional, bring your own key)</b></summary>
+<p><small>Without a key, agents answer deterministically from page data via site actions. With a key, the front agent also
+consults your OpenAI-compatible router. Your key stays in this browser and is sent only to that router.</small></p>
+<div class="row"><input id="router" placeholder="Router base URL, e.g. https://api.openai.com/v1" aria-label="Router base URL">
+<input id="model" placeholder="Model" aria-label="Model"></div>
+<div class="row" style="margin-top:8px"><input id="key" type="password" placeholder="API key (stored only in this browser)" aria-label="API key">
+<button class="ghost" id="saveKey" type="button">Save</button><button class="ghost" id="clearKey" type="button">Delete</button></div>
+</details>
+<details style="margin-top:10px"><summary><b>Call another agentic website</b></summary>
+<p><small>Enter a peer network URL (site base + network name). You approve the origin before anything is fetched;
+the peer's manifest is loaded and validated here, in your browser. Your key is never sent to the peer.</small></p>
+<div class="row"><input id="peer" placeholder="https://partner.example/agents/transit" aria-label="Peer network URL">
+<button class="ghost" id="loadPeer" type="button">Load peer</button></div>
+<p class="trace" id="peerOut"></p></details>
+</section>
+
+<section>
+<div class="card"><h2>Competitions on the desk</h2><div id="table"></div>
+<details style="margin-top:10px"><summary><b>Add your own</b></summary>
+<form id="add" style="display:grid;gap:8px;margin-top:8px">
+<input name="name" required placeholder="Name" aria-label="Name">
+<input name="deadline" required type="datetime-local" aria-label="Deadline">
+<input name="prize" placeholder="Prize, e.g. $5,000 cash" aria-label="Prize">
+<input name="note" placeholder="Fee / eligibility note" aria-label="Fee and eligibility note">
+<button>Add competition</button></form></details></div>
+
+<div class="card" style="margin-top:20px"><h2>Plan board</h2><ul id="plan"><li><small>Empty — ask the agent to add an item; writes ask for your confirmation first.</small></li></ul></div>
+
+<div class="card" style="margin-top:20px"><h2>Agent network</h2><div id="agents"><small>Loading…</small></div></div>
+</section>
+</main>
+<footer>Open source prototype for the Open Agentic Web Challenge. Sample rows are labelled; verify every deadline, prize and
+eligibility rule on the official page before entering. Agent instructions are public by design.</footer>
+
+<dialog id="confirm"><p id="confirmText"></p><div class="row">
+<button id="confirmYes">Confirm</button><button class="ghost" id="confirmNo">Cancel</button></div></dialog>
+<script src="./runtime.js"></script>
+</body></html>
