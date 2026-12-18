@@ -157,8 +157,9 @@ async function boot(){
   manifest=await (await fetch('./agent-manifest.json')).json();
   network=await (await fetch(manifest.networks[0].hocon)).json();
   const front=validate(network,manifest);
-  $('#boot').textContent=`Runtime ready · network "${network.metadata.name}" · front agent ${front} · ${network.tools.length} agents · limits ${network.limits.max_agent_invocations} invocations / ${network.limits.max_elapsed_ms/1000}s`;
-  $('#agents').innerHTML=network.tools.map(t=>`<div class="agentcard"><b>${esc(t.name)}</b>${t.name===front?' <small>(front)</small>':''}<br><small>${esc(t.function.description)}<br>May call: ${esc((t.tools||[]).join(', ')||'—')}</small></div>`).join('');
+  const agents=network.tools.filter(t=>t.function&&t.instructions);
+  $('#boot').textContent=`Runtime ready · network "${network.metadata.name}" · front agent ${front} · ${agents.length} agents · limits ${network.limits.max_agent_invocations} invocations / ${network.limits.max_elapsed_ms/1000}s`;
+  $('#agents').innerHTML=agents.map(t=>`<div class="agentcard"><b>${esc(t.name)}</b>${t.name===front?' <small>(front)</small>':''}<br><small>${esc(t.function.description)}<br>May call: ${esc((t.tools||[]).join(', ')||'—')}</small></div>`).join('');
   say('Hello — I am deadline_concierge, the front agent of this site. Ask me what is due soonest, which competitions pay cash, or for a submission checklist.','agent','runtime: manifest + network loaded and validated in your browser');
  }catch(e){$('#boot').textContent='Runtime failed closed: '+e.message;}
  renderTable();renderPlan();
