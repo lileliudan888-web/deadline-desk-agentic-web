@@ -40,7 +40,9 @@ const ACTIONS={
  add_to_plan:{effect:'write',run:({item})=>{plan.push(item);save();renderPlan();return item;}}};
 function find(name){name=(name||'').toLowerCase();return comps.find(c=>name.includes(c.name.toLowerCase().split(' (')[0]))||comps.find(c=>c.name.toLowerCase().split(/\s+/).some(w=>w.length>4&&name.includes(w)));}
 function confirmWrite(desc){return new Promise(res=>{const dlg=$('#confirm');$('#confirmText').textContent=desc;
- dlg.showModal();$('#confirmYes').onclick=()=>{dlg.close();res(true);};$('#confirmNo').onclick=()=>{dlg.close();res(false);};});}
+ let done=false;const finish=v=>{if(done)return;done=true;if(dlg.open)dlg.close();res(v);};
+ dlg.oncancel=()=>finish(false);
+ dlg.showModal();$('#confirmYes').onclick=()=>finish(true);$('#confirmNo').onclick=()=>finish(false);});}
 async function dispatch(action,args){
  const a=ACTIONS[action];if(!a)throw new Error('Unknown action: '+action);
  if(a.effect==='write'){const ok=await confirmWrite(`The agent wants to run "${action}" with: ${JSON.stringify(args)}. Confirm?`);
@@ -79,23 +81,67 @@ async function runAgent(question){
   const list=await dispatch('list_competitions');
   answer='Soonest first:\n'+list.map(c=>`• ${c.name} — ${fmtDays(daysUntil(c))} left (${new Date(c.deadline).toISOString().slice(0,10)}, ${c.tz||'UTC'}), ${c.prize}`).join('\n');
  }
- const byok=JSON.parse(localStorage.getItem('dd_byok')||'null');
- if(byok&&byok.key&&byok.router&&byok.model){
+ const byok=byokConfig();
+ if(byok){
   trace.push('→ BYOK router: '+new URL(byok.router).origin+' (key sent only there)');
-  try{const extra=await callRouter(byok,question,answer);if(extra)answer+='\n\nModel note: '+extra;}
-  catch(e){answer+='\n\n(Model router unavailable: '+e.message+' — local answer above stands.)';}
+  try{
+   const front=network.tools.find(t=>t.name===network.metadata.front_agent);
+   const modelAnswer=await modelTurn(byok,front,question,trace,0);
+   if(modelAnswer)return {answer:modelAnswer,trace:trace.join(' ')};
+  }catch(e){answer+='\n\n(Model router unavailable: '+e.message+' — local answer above stands.)';}
  }
  return {answer,trace:trace.join(' ')};
 }
-async function callRouter(byok,question,grounded){
- const front=network.tools.find(t=>t.name===network.metadata.front_agent);
- const r=await fetch(byok.router.replace(/\/$/,'')+'/chat/completions',{method:'POST',
-  headers:{'Content-Type':'application/json',Authorization:'Bearer '+byok.key},
-  body:JSON.stringify({model:byok.model,messages:[
-   {role:'system',content:front.instructions+' Grounded page answer:\n'+grounded},
-   {role:'user',content:question}]})});
- if(!r.ok)throw new Error('HTTP '+r.status);
- const j=await r.json();return j.choices?.[0]?.message?.content?.trim();}
+/* ---- BYOK model loop: runs the published network on the visitor's router ---- */
+const DEFAULT_ROUTER='https://api.otari.ai/api/v1',DEFAULT_MODEL='alibaba/qwen3.8-flash';
+function byokConfig(){
+ const b=JSON.parse(localStorage.getItem('dd_byok')||'null');
+ if(!b||!b.key)return null;
+ return {key:b.key,router:(b.router||DEFAULT_ROUTER).replace(/\/$/,''),model:b.model||DEFAULT_MODEL};}
+function toolDefs(agent){
+ return (agent.tools||[]).map(name=>{
+  if(name.startsWith('website_')){
+   const a=(network.actions?.agentTools||[]).find(x=>x.name===name.slice(8));
+   return {type:'function',function:{name,
+    description:((a&&a.description)||name)+' (effect: '+((a&&a.effect)||'read')+((a&&a.effect)==='write'?'; asks the visitor first':'')+')',
+    parameters:(a&&a.input_schema)||{type:'object',properties:{}}}};
+  }
+  const sub=network.tools.find(t=>t.name===name);
+  return {type:'function',function:{name,
+   description:(sub&&sub.function&&sub.function.description)||('Delegate to agent '+name),
+   parameters:{type:'object',properties:{request:{type:'string',description:'The request to hand to this agent'}},required:['request']}}};
+ });}
+async function modelTurn(byok,agent,question,trace,depth){
+ const messages=[{role:'system',content:agent.instructions},{role:'user',content:question}];
+ const tools=toolDefs(agent);
+ for(let step=0;step<8;step++){
+  const r=await fetch(byok.router+'/chat/completions',{method:'POST',
+   headers:{'Content-Type':'application/json',Authorization:'Bearer '+byok.key},
+   body:JSON.stringify({model:byok.model,messages,tools,tool_choice:'auto',temperature:0})});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const j=await r.json();
+  const msg=j.choices&&j.choices[0]&&j.choices[0].message;
+  if(!msg)throw new Error('empty model response');
+  const calls=msg.tool_calls||[];
+  if(!calls.length)return (msg.content||'').trim();
+  messages.push(msg);
+  for(const call of calls){
+   const name=call.function&&call.function.name;
+   let args={};try{args=JSON.parse(call.function.arguments||'{}');}catch(e){args={};}
+   let result;
+   if(name&&name.startsWith('website_')){
+    trace.push('→ '+agent.name+' → '+name);
+    result=await dispatch(name.slice(8),args);
+   }else{
+    const sub=network.tools.find(t=>t.name===name);
+    if(!sub||depth>=3)result={error:'unknown agent '+name};
+    else{trace.push('→ '+agent.name+' → '+name);
+     result={answer:await modelTurn(byok,sub,args.request||question,trace,depth+1)};}
+   }
+   messages.push({role:'tool',tool_call_id:call.id,content:JSON.stringify(result)});
+  }
+ }
+ throw new Error('agent step limit reached');}
 async function loadPeer(url){
  const u=new URL(url);const parts=u.pathname.split('/').filter(Boolean);
  const netName=parts.pop();const base=u.origin+'/'+parts.join('/')+(parts.length?'/':'');
@@ -127,7 +173,7 @@ $('#add').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);
  comps.push({name:f.get('name'),deadline:new Date(f.get('deadline')).toISOString(),tz:'local time entered',
   prize:f.get('prize')||'—',note:f.get('note')||'Unverified — check official rules.',deliverables:['See official rules']});
  save();renderTable();e.target.reset();say('Added. Verify its rules on the official page before relying on this row.','agent','site action: add competition (local)');};
-$('#saveKey').onclick=()=>{localStorage.setItem('dd_byok',JSON.stringify({router:$('#router').value.trim(),model:$('#model').value.trim(),key:$('#key').value.trim()}));
+$('#saveKey').onclick=()=>{localStorage.setItem('dd_byok',JSON.stringify({router:$('#router').value.trim()||DEFAULT_ROUTER,model:$('#model').value.trim()||DEFAULT_MODEL,key:$('#key').value.trim()}));
  $('#key').value='';say('Model settings saved in this browser only.','agent','BYOK configured');};
 $('#clearKey').onclick=()=>{localStorage.removeItem('dd_byok');say('Model settings deleted from this browser.','agent','BYOK cleared');};
 $('#loadPeer').onclick=async()=>{try{$('#peerOut').textContent=await loadPeer($('#peer').value.trim());}

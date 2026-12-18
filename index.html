@@ -45,14 +45,14 @@ executed by the browser <a href="./runtime.js">runtime</a>, and grounded in the 
 <button class="chip" data-q="Build a submission checklist for Open Agentic Web Challenge">Checklist: Open Agentic Web</button>
 <button class="chip" data-q="Add to my plan: record the 2 minute demo video">Add a plan item</button>
 </div>
-<form id="ask" class="row"><input id="q" placeholder="Ask about deadlines, prizes, eligibility, checklists…" aria-label="Your question"><button>Ask</button></form>
+<form id="ask" class="row"><input id="q" data-agent-check="input" placeholder="Ask about deadlines, prizes, eligibility, checklists…" aria-label="Your question"><button data-agent-check="send">Ask</button></form>
 <details style="margin-top:14px"><summary><b>AI model settings (optional, bring your own key)</b></summary>
 <p><small>Without a key, agents answer deterministically from page data via site actions. With a key, the front agent also
 consults your OpenAI-compatible router. Your key stays in this browser and is sent only to that router.</small></p>
-<div class="row"><input id="router" placeholder="Router base URL, e.g. https://api.openai.com/v1" aria-label="Router base URL">
-<input id="model" placeholder="Model" aria-label="Model"></div>
-<div class="row" style="margin-top:8px"><input id="key" type="password" placeholder="API key (stored only in this browser)" aria-label="API key">
-<button class="ghost" id="saveKey" type="button">Save</button><button class="ghost" id="clearKey" type="button">Delete</button></div>
+<div class="row"><input id="router" value="https://api.otari.ai/api/v1" placeholder="Router base URL, e.g. https://api.openai.com/v1" aria-label="Router base URL">
+<input id="model" value="alibaba/qwen3.8-flash" placeholder="Model" aria-label="Model"></div>
+<div class="row" style="margin-top:8px"><input id="key" type="password" data-agent-check="key" placeholder="API key (stored only in this browser)" aria-label="API key">
+<button class="ghost" id="saveKey" type="button" data-agent-check="key-save">Save</button><button class="ghost" id="clearKey" type="button">Delete</button></div>
 </details>
 <details style="margin-top:10px"><summary><b>Call another agentic website</b></summary>
 <p><small>Enter a peer network URL (site base + network name). You approve the origin before anything is fetched;
